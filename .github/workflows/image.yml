@@ -1,0 +1,22 @@
+name: image
+on:
+  push:
+    branches: [main]
+    paths: ["image/**", ".github/workflows/image.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: node --test image/
+      - run: echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: |
+          IMAGE=ghcr.io/${{ github.repository }}
+          docker build -t "$IMAGE:${{ github.sha }}" -t "$IMAGE:latest" image
+          docker run --rm "$IMAGE:latest" sh -c 'caddy list-modules | grep dns.providers.duckdns && tailscaled --version'
+          docker push --all-tags "$IMAGE"
+          docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE:latest" >> "$GITHUB_STEP_SUMMARY"
