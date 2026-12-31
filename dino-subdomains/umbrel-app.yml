@@ -3,7 +3,7 @@ id: dino-subdomains
 name: Subdomains
 tagline: Open your apps by name instead of by port
 category: networking
-version: "0.1.0"
+version: "0.1.1"
 port: 18480
 description: >-
   Gives each app an HTTPS address such as immich.example.duckdns.org, at home and over Tailscale.

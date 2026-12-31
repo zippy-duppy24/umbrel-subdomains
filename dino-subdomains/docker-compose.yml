@@ -25,7 +25,7 @@ networks:
   lan:
     driver: macvlan
     driver_opts:
-      parent: enp6s0f1
+      parent: enp4s0
     ipam:
       config:
         - subnet: 192.168.178.0/24

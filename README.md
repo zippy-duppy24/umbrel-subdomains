@@ -5,6 +5,7 @@ Caddy with a wildcard certificate (DuckDNS) and a small Tailscale client. It for
 
 - The proxy uses its own LAN address through a macvlan network. Set `LAN_IP`, `ipv4_address`, `parent`,
   `subnet` and `gateway` in `dino-subdomains/docker-compose.yml` to match your network.
+- `parent` must not be a port of the `umbrel-lan` bridge, which umbrelOS creates for bridged virtual machines.
 - The address must be unused and outside the router's DHCP range.
 - The DuckDNS token is stored in the app's data folder, never in this repository.
 - Undo: uninstall the app and remove the `umbrel-subdomains` device in Tailscale.
