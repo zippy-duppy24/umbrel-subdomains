@@ -10,6 +10,6 @@ COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/lo
 LABEL org.opencontainers.image.source=https://github.com/zippy-duppy24/umbrel-subdomains
 WORKDIR /app
 RUN mkdir -p /data && chown 1000:1000 /data
-COPY lib.mjs server.mjs index.html presets.json ./
+COPY lib.mjs server.mjs detect.mjs index.html ./
 USER 1000:1000
 CMD ["node", "server.mjs"]

@@ -2,7 +2,7 @@ import http from 'node:http'
 import fs from 'node:fs'
 import os from 'node:os'
 import {spawn, execFile} from 'node:child_process'
-import {validate, caddyfile} from './lib.mjs'
+import {validate, caddyfile, mergeApps} from './lib.mjs'
 
 const DATA = process.env.DATA_DIR ?? '/data'
 const RUN = process.env.RUN_DIR ?? '/tmp'
@@ -12,6 +12,7 @@ const PORT = Number(process.env.SETTINGS_PORT ?? 8080)
 const INTERNAL_TLS = process.env.INTERNAL_TLS === '1' // tests only
 const CONFIG = `${DATA}/config.json`
 const CADDYFILE = `${RUN}/Caddyfile`
+const DETECTED = `${DATA}/detected/apps.json`
 const TS_SOCKET = `${RUN}/tailscaled.sock`
 if (!LAN_IP) throw new Error('LAN_IP is not set')
 
@@ -24,8 +25,9 @@ function settingsAddress() {
   throw new Error('Umbrel network address not found')
 }
 
-const presets = JSON.parse(fs.readFileSync(new URL('./presets.json', import.meta.url)))
-let config = {domain: '', token: '', apps: []}
+let config = {domain: '', token: '', apps: [], overrides: {}}
+let detected = []
+const activeApps = () => mergeApps(detected, config.overrides, config.apps)
 try { config = {...config, ...JSON.parse(fs.readFileSync(CONFIG, 'utf8'))} } catch (e) { if (e.code !== 'ENOENT') throw e }
 const state = {dns: 'not set up', caddy: 'stopped', caddyLog: []}
 
@@ -51,7 +53,15 @@ let restartTimer
 function startCaddy() {
   clearTimeout(restartTimer)
   if (!config.domain || (!config.token && !INTERNAL_TLS)) return
-  fs.writeFileSync(CADDYFILE, caddyfile(config, {
+  // Docker can start the container without its LAN address when the network
+  // port is busy. Say so instead of letting Caddy fail with a bind error.
+  const hasIp = LAN_IP.startsWith('127.') || Object.values(os.networkInterfaces()).flat().some((i) => i.address === LAN_IP)
+  if (!hasIp) {
+    state.caddy = `stopped: this app did not get the address ${LAN_IP}, check the network port ("parent") in docker-compose.yml`
+    console.error(state.caddy)
+    return
+  }
+  fs.writeFileSync(CADDYFILE, caddyfile({domain: config.domain, apps: activeApps()}, {
     lanIp: LAN_IP, upstream: UPSTREAM, dataDir: DATA, internalTls: INTERNAL_TLS, adminSocket: `${RUN}/caddy.sock`,
   }))
   const child = spawn('caddy', ['run', '--config', CADDYFILE, '--adapter', 'caddyfile'], {
@@ -120,6 +130,15 @@ function body(req) {
 }
 
 let queue = Promise.resolve()
+function readDetected() {
+  let next
+  try { next = JSON.parse(fs.readFileSync(DETECTED, 'utf8')) } catch { return false }
+  if (!Array.isArray(next)) return false
+  next = next.filter((a) => /^[a-z0-9-]{1,63}$/.test(a?.id) && /^[a-z0-9-]{1,63}$/.test(a?.name) && Number.isInteger(a?.port) && a.port > 0 && a.port < 65536)
+  const before = JSON.stringify(activeApps())
+  detected = next
+  return JSON.stringify(activeApps()) !== before
+}
 const page = fs.readFileSync(new URL('./index.html', import.meta.url))
 const server = http.createServer(async (req, res) => {
   const json = (code, v) => { res.writeHead(code, {'content-type': 'application/json', 'cache-control': 'no-store'}); res.end(JSON.stringify(v)) }
@@ -130,7 +149,7 @@ const server = http.createServer(async (req, res) => {
       return res.end(page)
     }
     if (req.method === 'GET' && req.url === '/api/state')
-      return json(200, {domain: config.domain, hasToken: Boolean(config.token), apps: config.apps, presets, lanIp: LAN_IP, ...state, tailscale: await tsStatus()})
+      return json(200, {domain: config.domain, hasToken: Boolean(config.token), apps: activeApps(), manual: config.apps, detected, overrides: config.overrides, lanIp: LAN_IP, ...state, tailscale: await tsStatus()})
     if (req.method === 'POST') {
       // A JSON content type forces a CORS preflight, which blocks cross-site posts.
       if (!String(req.headers['content-type']).startsWith('application/json')) return json(415, {errors: ['JSON only']})
@@ -157,6 +176,8 @@ const server = http.createServer(async (req, res) => {
 fs.mkdirSync(`${DATA}/tailscale`, {recursive: true, mode: 0o700})
 server.listen(PORT, settingsAddress(), () => console.log(`settings on ${server.address().address}:${PORT}, proxy on ${LAN_IP}`))
 startTailscaled()
+readDetected()
 updateDns().then(startCaddy)
+setInterval(() => { if (readDetected()) queue = queue.catch(() => {}).then(restartCaddy) }, Number(process.env.DETECT_MS ?? 15000))
 setInterval(updateDns, 6 * 3600 * 1000)
 for (const sig of ['SIGTERM', 'SIGINT']) process.on(sig, () => { const c = caddy; caddy = undefined; c?.kill('SIGTERM'); setTimeout(() => process.exit(0), 1500) })

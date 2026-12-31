@@ -2,6 +2,33 @@
 export const RESERVED_PORTS = new Set([80, 443, 2000])
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/
 
+const slug = (s) => s.normalize('NFKD').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 63).replace(/^-+|-+$/g, '')
+
+// Reads only the top-level name and port, so no YAML parser is needed.
+export function parseManifest(id, text) {
+  const field = (key) => text.match(new RegExp(`^${key}:[ \\t]*(.*?)[ \\t]*\\r?$`, 'm'))?.[1].replace(/^(["'])(.*)\1.*$/, '$2').replace(/\s+#.*$/, '')
+  const port = Number(field('port'))
+  if (!LABEL.test(id) || !Number.isInteger(port) || port < 1 || port > 65535) return
+  return {id, name: slug(field('name') ?? '') || id, port}
+}
+
+// Combines detected apps, the user's changes to them, and manually added entries.
+export function mergeApps(detected, overrides, manual) {
+  const names = new Set(manual.map((a) => a.name))
+  const ports = new Set(manual.map((a) => a.port))
+  const out = [...manual]
+  // Names the user chose win over automatic ones.
+  const order = [...detected].sort((a, b) => Boolean(overrides[b.id]?.name) - Boolean(overrides[a.id]?.name))
+  for (const a of order) {
+    const o = overrides[a.id] ?? {}
+    if (o.hidden || ports.has(a.port)) continue
+    const name = [o.name, a.name, a.id].find((n) => n && LABEL.test(n) && !names.has(n))
+    if (!name) continue
+    names.add(name); ports.add(a.port); out.push({name, port: a.port})
+  }
+  return out.sort((a, b) => (a.name < b.name ? -1 : 1))
+}
+
 export function validate(input) {
   const errors = []
   const domain = String(input.domain ?? '').trim().toLowerCase().replace(/\.duckdns\.org$/, '')
@@ -21,7 +48,16 @@ export function validate(input) {
     if (ports.has(port)) { errors.push(`${name}: port ${port} is used twice.`); continue }
     names.add(name); ports.add(port); apps.push({name, port})
   }
-  return {errors, value: {domain, token, apps}}
+  const overrides = {}
+  for (const [id, o] of Object.entries(input.overrides ?? {}).slice(0, 500)) {
+    if (!LABEL.test(id)) continue
+    const name = String(o?.name ?? '').trim().toLowerCase()
+    if (name && !LABEL.test(name)) { errors.push(`Name "${name.slice(0, 40)}" is not valid.`); continue }
+    if (name && names.has(name)) { errors.push(`${name}: name is used twice.`); continue }
+    if (name) names.add(name)
+    if (name || o?.hidden) overrides[id] = {...(name && {name}), ...(o?.hidden && {hidden: true})}
+  }
+  return {errors, value: {domain, token, apps, overrides}}
 }
 
 export function caddyfile({domain, apps}, {lanIp, upstream, dataDir, internalTls = false, adminSocket}) {

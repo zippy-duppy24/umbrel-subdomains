@@ -3,14 +3,16 @@
 :root{color-scheme:light dark}body{font:16px/1.5 system-ui,sans-serif;max-width:720px;margin:0 auto;padding:24px 16px}
 h1{font-size:1.5rem}h2{font-size:1.1rem;margin-top:2rem}label{display:block;margin:.8rem 0 .2rem}
 input,button{font:inherit;padding:.5rem .7rem;border:1px solid #8888;border-radius:8px;box-sizing:border-box}
-input{width:100%}button{cursor:pointer}.row{display:grid;grid-template-columns:1fr 7rem auto;gap:.5rem;margin:.4rem 0}
+input{width:100%}input[type=checkbox]{width:1.4rem;align-self:center}button{cursor:pointer}.row{display:grid;grid-template-columns:1fr 7rem auto;gap:.5rem;margin:.4rem 0}
 .primary{background:#2563eb;color:#fff;border-color:#2563eb}#msg{white-space:pre-wrap;margin:1rem 0}small{opacity:.75}pre{white-space:pre-wrap;font-size:.8rem}
 </style>
 <h1>Subdomains</h1>
 <label for="domain">DuckDNS name (without .duckdns.org)</label><input id="domain" autocomplete="off">
 <label for="token">DuckDNS token</label><input id="token" type="password" autocomplete="off">
-<h2>Apps</h2><small>Name and the port the app normally uses. Remove the ones you don't have.</small>
-<div id="apps"></div><button id="add">Add app</button> <button id="presets">Fill in common apps</button>
+<h2>Apps</h2><small>Installed apps are found automatically. Change a name, or untick an app to leave it out.</small>
+<div id="found"></div>
+<h2>Other addresses</h2><small>Optional: a name for any other port on this Umbrel.</small>
+<div id="apps"></div><button id="add">Add address</button>
 <p><button class="primary" id="save">Save and apply</button></p><div id="msg" role="status"></div>
 <h2>Status</h2><div id="status">Loading</div><pre id="log"></pre>
 <h2>Tailscale</h2><div id="ts"></div><button id="connect">Connect Tailscale</button>
@@ -21,17 +23,23 @@ function row(a={}){const d=document.createElement('div');d.className='row'
  const n=document.createElement('input');n.value=a.name??'';n.placeholder='name';n.ariaLabel='App name'
  const p=document.createElement('input');p.value=a.port??'';p.placeholder='port';p.inputMode='numeric';p.ariaLabel='Port'
  const x=document.createElement('button');x.textContent='Remove';x.onclick=()=>d.remove();d.append(n,p,x);$('apps').append(d)}
+function foundRow(a){const o=S.overrides[a.id]??{},d=document.createElement('div');d.className='row';d.dataset.id=a.id;d.dataset.auto=a.name
+ const n=document.createElement('input');n.value=o.name??a.name;n.ariaLabel='Name for '+a.id
+ const p=document.createElement('input');p.value=a.port;p.disabled=true;p.ariaLabel='Port of '+a.id
+ const c=document.createElement('input');c.type='checkbox';c.checked=!o.hidden;c.ariaLabel='Use '+a.id;d.append(n,p,c);$('found').append(d)}
+const overrides=()=>Object.fromEntries([...document.querySelectorAll('#found .row')].map(r=>{const n=r.children[0].value.trim();return[r.dataset.id,{name:n===r.dataset.auto?'':n,hidden:!r.children[2].checked}]}))
+let seen='';function drawFound(s){const k=JSON.stringify(s.detected);if(k===seen||$('found').contains(document.activeElement))return;seen=k;$('found').replaceChildren(...(s.detected.length?[]:['Looking for apps']));s.detected.forEach(foundRow)}
 const rows=()=>[...document.querySelectorAll('#apps .row')].map(r=>({name:r.children[0].value,port:r.children[1].value})).filter(a=>a.name||a.port)
-function show(s){S=s;$('status').textContent=`Address: ${s.lanIp}. DNS: ${s.dns}. Proxy: ${s.caddy}.`;$('log').textContent=s.caddyLog.join('\n')
+function show(s){S=s;drawFound(s);$('status').textContent=`Address: ${s.lanIp}. DNS: ${s.dns}. Proxy: ${s.caddy}.`;$('log').textContent=s.caddyLog.join('\n')
  const t=s.tailscale;$('ts').replaceChildren(t.state==='Running'?(t.routeApproved?'Connected, route approved.':`Connected. Now approve the route ${s.lanIp}/32 in the Tailscale admin console.`):`State: ${t.state}. `)
  if(t.url){const a=document.createElement('a');a.href=t.url;a.target='_blank';a.rel='noopener';a.textContent='Sign in to Tailscale';$('ts').append(a)}
  $('links').replaceChildren(...s.apps.map(a=>{const l=document.createElement('li'),k=document.createElement('a');k.href=`https://${a.name}.${s.domain}.duckdns.org`;k.textContent=k.href;k.target='_blank';k.rel='noopener';l.append(k);return l}))}
 const load=()=>fetch('/api/state').then(r=>r.json())
 const post=(u,b)=>fetch(u,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(b)}).then(r=>r.json())
-load().then(s=>{show(s);$('domain').value=s.domain;$('token').placeholder=s.hasToken?'saved, leave empty to keep':'';s.apps.forEach(row)})
+load().then(s=>{show(s);$('domain').value=s.domain;$('token').placeholder=s.hasToken?'saved, leave empty to keep':'';s.manual.forEach(row)})
 setInterval(()=>load().then(show).catch(()=>{}),10000)
-$('add').onclick=()=>row();$('presets').onclick=()=>{const have=new Set(rows().map(a=>a.name));S.presets.filter(a=>!have.has(a.name)).forEach(row)}
-$('save').onclick=async()=>{$('msg').textContent='Saving';try{const r=await post('/api/config',{domain:$('domain').value,token:$('token').value,apps:rows()})
+$('add').onclick=()=>row()
+$('save').onclick=async()=>{$('msg').textContent='Saving';try{const r=await post('/api/config',{domain:$('domain').value,token:$('token').value,apps:rows(),overrides:overrides()})
  $('msg').textContent=r.ok?'Saved. The first certificate can take a few minutes.':r.errors.join('\n');if(r.ok){$('token').value='';show(await load())}}catch{$('msg').textContent='Saving failed.'}}
 $('connect').onclick=async()=>{$('ts').textContent='Connecting';await post('/api/tailscale',{}).catch(()=>{});show(await load())}
 </script></html>
