@@ -7,6 +7,7 @@ FROM node:24-alpine
 RUN apk add --no-cache ca-certificates
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 COPY --from=tailscale /usr/local/bin/tailscale /usr/local/bin/tailscaled /usr/local/bin/
+LABEL org.opencontainers.image.source=https://github.com/zippy-duppy24/umbrel-subdomains
 WORKDIR /app
 RUN mkdir -p /data && chown 1000:1000 /data
 COPY lib.mjs server.mjs index.html presets.json ./
