@@ -1,12 +1,13 @@
 manifestVersion: 1.1.0
-id: dino-subdomains
+id: subdomains-proxy
 name: Subdomains
 tagline: Open your apps by name instead of by port
 category: networking
-version: "0.1.1"
+icon: https://raw.githubusercontent.com/zippy-duppy24/umbrel-subdomains/main/icon.svg
+version: "0.2.0"
 port: 18480
 description: >-
-  Gives each app an HTTPS address such as immich.example.duckdns.org, at home and over Tailscale.
+  Finds your installed apps and gives each one an HTTPS address such as immich.example.duckdns.org, at home and over Tailscale.
   Needs a free DuckDNS name and one unused address on your home network.
 website: https://github.com/zippy-duppy24/umbrel-subdomains
 repo: https://github.com/zippy-duppy24/umbrel-subdomains

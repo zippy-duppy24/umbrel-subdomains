@@ -1,0 +1,46 @@
+services:
+  app_proxy:
+    environment:
+      APP_HOST: subdomains-proxy_web_1
+      APP_PORT: 8080
+
+  web:
+    image: ghcr.io/zippy-duppy24/umbrel-subdomains:017d78921691e1aae3d865dcfded842e9c4b18de@sha256:82527e901f5ca45f5271980f74179c22c5e1919d3423bc7948e592c1f6f8e05a
+    restart: on-failure
+    stop_grace_period: 30s
+    user: "1000:1000"
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    environment:
+      LAN_IP: 192.168.178.12
+      UPSTREAM: 10.21.0.1
+    volumes:
+      - ${APP_DATA_DIR}/data:/data
+    networks:
+      default: {}
+      lan:
+        ipv4_address: 192.168.178.12
+
+  # Reads each app's umbrel-app.yml to find its name and port. It can read app
+  # data, so it has no network, no capabilities and a read-only file system.
+  detector:
+    image: ghcr.io/zippy-duppy24/umbrel-subdomains:017d78921691e1aae3d865dcfded842e9c4b18de@sha256:82527e901f5ca45f5271980f74179c22c5e1919d3423bc7948e592c1f6f8e05a
+    command: ["node", "detect.mjs"]
+    restart: on-failure
+    user: "1000:1000"
+    cap_drop: [ALL]
+    read_only: true
+    network_mode: none
+    volumes:
+      - ${UMBREL_ROOT}/app-data:/apps:ro
+      - ${APP_DATA_DIR}/data/detected:/out
+
+networks:
+  lan:
+    driver: macvlan
+    driver_opts:
+      parent: enp4s0
+    ipam:
+      config:
+        - subnet: 192.168.178.0/24
+          gateway: 192.168.178.1
