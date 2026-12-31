@@ -9,4 +9,4 @@ Caddy with a wildcard certificate (DuckDNS) and a small Tailscale client. It for
 - The DuckDNS token is stored in the app's data folder, never in this repository.
 - Undo: uninstall the app and remove the `umbrel-subdomains` device in Tailscale.
 
-Tests: `node --test image/` and `python3 test/local.py` (needs Caddy and running Umbrel apps).
+Tests: `node --test image/lib.test.mjs` and `python3 test/local.py` (needs Caddy and running Umbrel apps).
