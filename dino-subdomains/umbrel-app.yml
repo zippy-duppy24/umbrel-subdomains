@@ -1,0 +1,21 @@
+manifestVersion: 1
+id: dino-subdomains
+name: Subdomains
+tagline: Open your apps by name instead of by port
+category: networking
+version: "0.1.0"
+port: 18480
+description: >-
+  Gives each app an HTTPS address such as immich.example.duckdns.org, at home and over Tailscale.
+  Needs a free DuckDNS name and one unused address on your home network.
+website: https://github.com/zippy-duppy24/umbrel-subdomains
+repo: https://github.com/zippy-duppy24/umbrel-subdomains
+support: https://github.com/zippy-duppy24/umbrel-subdomains/issues
+developer: zippy-duppy24
+gallery: []
+dependencies: []
+path: ""
+defaultUsername: ""
+defaultPassword: ""
+backupIgnore:
+  - data/caddy
