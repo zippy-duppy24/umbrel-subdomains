@@ -1,4 +1,4 @@
-manifestVersion: 1
+manifestVersion: 1.1.0
 id: dino-subdomains
 name: Subdomains
 tagline: Open your apps by name instead of by port
